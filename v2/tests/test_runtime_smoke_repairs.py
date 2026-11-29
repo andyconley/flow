@@ -120,8 +120,7 @@ print('fixture succeeded')
                 path = bundle/'recipes'/f'{role}.yaml'
                 self.assertEqual({p['key']:p['default'] for p in yaml.safe_load(path.read_text())['parameters']},
                                  {'task':task, 'project_context':context})
-                self.assertEqual(yaml.safe_load(path.read_text())['settings']['max_turns'],
-                                 runtime_env.WORKER_MAX_TURNS)
+                self.assertNotIn('max_turns', yaml.safe_load(path.read_text())['settings'])
                 command = [str(GOOSE), 'run', '--recipe', str(path), '--render-recipe']
                 result = subprocess.run(command, capture_output=True, text=True, env=env)
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
