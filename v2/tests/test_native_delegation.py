@@ -6,6 +6,7 @@ from poc.implementation_profiles import fingerprint
 
 class DelegationTests(unittest.TestCase):
  def setUp(self):
+  policy=patch('poc.provider_policy.policy',return_value={'ollama_enabled':True});policy.start();self.addCleanup(policy.stop)
   self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
   profile={'name':'local','provider':'ollama','model':'fixture:local','endpoint':'http://127.0.0.1:11434','context_tokens':32768,'output_tokens':-1,'condenser_max_tokens':28672,'model_digest':'a'*64};profile['sha256']=fingerprint(profile);self.profile=profile
  def test_advertised_callable_fixed_capability_and_idempotence(self):

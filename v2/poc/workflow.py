@@ -56,7 +56,7 @@ def build(harness, checker, boundary=None):
         result, refs = call(s, 'review', lambda: harness.review(s))
         if result.get('outcome') in ESCALATIONS:
             phase = result['outcome']
-        elif result.get('outcome') in {'timeout', 'uncertain', 'failed'}:
+        elif result.get('outcome') in {'timeout', 'uncertain', 'failed', 'stopped'}:
             phase = result['outcome']
         elif result.get('blocked'):
             phase = 'blocked'
@@ -79,7 +79,7 @@ def build(harness, checker, boundary=None):
         return {'corrections': s.get('corrections', 0)+1, 'phase': 'ready'}
 
     def pause(s):
-        if s.get('budget_policy') == PAUSE_POLICY:
+        if s.get('budget_policy') == PAUSE_POLICY and s.get('deadline') is not None:
             return {'pause_remaining': max(0, s['deadline'] - time.time())}
         return {}
 
@@ -103,7 +103,7 @@ def build(harness, checker, boundary=None):
         return 'pause' if s['phase'] in ESCALATIONS else dispatch('check') if s['phase'] == 'completed' else 'reconcile' if s['phase'] == 'uncertain' else 'correct' if s['phase']=='correction' else END
 
     def after_check(s):
-        return 'pause' if s['phase'] in ESCALATIONS else END if s['phase'] in {'blocked', 'timeout', 'uncertain', 'failed'} else dispatch('review') if s['check']['passed'] else 'correct'
+        return 'pause' if s['phase'] in ESCALATIONS else END if s['phase'] in {'blocked', 'timeout', 'uncertain', 'failed', 'stopped'} else dispatch('review') if s['check']['passed'] else 'correct'
 
     b = StateGraph(State)
     for name, fn in [('authorize', authorize), ('implement', implement), ('reconcile', reconcile),

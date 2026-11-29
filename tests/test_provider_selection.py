@@ -71,6 +71,14 @@ class ProviderSelectionTests(unittest.TestCase):
         self.assertEqual(len(set(decisions)), 1)
         self.assertEqual(select_candidate(REQUIREMENTS, policy, CATALOG, READY)["selected_candidate_id"], "local")
 
+    def test_hosted_only_order_disables_local_and_lower_layers_cannot_reenable_it(self):
+        policy = merge_selection_policy({}, {"provider_order": ["codex", "claude"]},
+                                        {"provider_order": ["ollama", "claude", "codex"]})
+        self.assertEqual(policy["provider_order"], ["claude", "codex"])
+        decision = select_candidate(REQUIREMENTS, policy, CATALOG, READY)
+        self.assertEqual(decision["selected_candidate_id"], "claude")
+        self.assertIn({"candidate_id": "local", "reason_codes": ["candidate_disabled"]}, decision["exclusions"])
+
     def test_hosted_order_applies_after_ineligible_local_candidate(self) -> None:
         policy = merge_selection_policy({"provider_order": ["ollama", "claude", "codex"]})
         availability = [

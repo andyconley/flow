@@ -24,6 +24,7 @@ def launcher(source):
     return ('#!/bin/sh\n# Managed by Flow v2.0; source-bound opt-in launcher.\n'
             + 'cd '+shlex.quote(str(source))+' || exit 1\n'
             + 'case "${1-}" in install|update|inventory|activate|restore)\n  exec '+shlex.quote(str(source/'.venv/bin/python'))+' -m poc.install "$@" ;;\nesac\n'
+            + 'case "${1-}" in review|stop) exec '+shlex.quote(str(source/'.venv/bin/python'))+' -m poc.entry "$@" ;;\nesac\n'
             + 'exec '+shlex.quote(str(source/'.venv/bin/python'))+' -m poc.glg "$@"\n').encode()
 
 
@@ -31,7 +32,7 @@ def content(source, home):
     private = home/'.flow-v2'
     command = str(home/'.local/bin/flow-v2')
     files = {home/'.local/bin/flow-v2': launcher(source)}
-    for path in sorted((source/'skills').glob('flow-*/SKILL.md')):
+    for path in sorted((source/'skills').glob('*/SKILL.md')):
         body = path.read_text().replace('FLOW_V2', command).replace('SKILLS', str(private/'skills')).replace('SOURCE', str(source))
         files[private/'skills'/path.parent.name/'SKILL.md'] = body.encode()
     bootstrap = f'''---
@@ -41,7 +42,7 @@ description: Flow conversation and human approvals over Goose/LangGraph coordina
 
 <!-- Managed by Flow v2.0 -->
 
-Use Flow v2 (Goose/LangGraph). The launcher is `{command}` and the managed `flow` command selects the same runtime. Read the requested instructions at `{private}/skills/flow-NAME/SKILL.md`, replacing NAME with boot, define, solution, plan, implement, review, status, resume, close, archive, accept, scout, init-project or help. The native host only handles conversation and explicit human decisions. Goose/LangGraph coordinates every stage and dispatches specialists; do not research, synthesize, plan or delegate in the host. Follow exact assignment/revision approvals and recovery contracts. See `{source}/FLOW_V2_INSTALL.md` for managed installation, migration and rollback.
+Use Flow v2 (Goose/LangGraph). The launcher is `{command}` and the managed `flow` command selects the same runtime. Read the requested instructions at `{private}/skills/flow-NAME/SKILL.md`, replacing NAME with boot, define, solution, plan, implement, review, status, resume, close, archive, accept, scout, init-project or help. For delivery work, the native host handles conversation and explicit human decisions; Goose coordinates stages and dispatches SDK specialists while LangGraph owns durable state. Standalone `/review SUBJECT` or `/flow-review --native SUBJECT` is a separate native-host path: read `{private}/skills/review/SKILL.md`, then use native subagents with Flow definitions and knowledge, bypassing Goose and LangGraph. Do not route standalone reviews into a delivery workflow. Follow exact assignment/revision approvals and recovery contracts. See `{source}/FLOW_V2_INSTALL.md` for managed installation, migration and rollback.
 '''.encode()
     for base in (home/'.agents/skills', home/'.claude/skills'):
         files[base/'flow-v2/SKILL.md'] = bootstrap

@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Observed telemetry, context propagation and live status wiring; no inference."""
 import hashlib
 import json
@@ -20,6 +21,7 @@ from poc.goose_job import GooseJob
 from poc.contracts import task_input_digest
 
 
+@local_inference_fixture
 class MonitoringTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
@@ -134,6 +136,7 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(result['sessions'][0]['goose_compactions'],1)
 
 
+@local_inference_fixture
 class DeviceContextTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)

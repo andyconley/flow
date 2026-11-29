@@ -55,6 +55,16 @@ class RoleWorkflowTests(unittest.TestCase):
             self.assertEqual(g.invoke(None,config)['phase'],'reviewed-and-ready')
             self.assertEqual((h.implementations,h.reviews),(1,1))
 
+    def test_operator_stop_during_review_is_terminal_without_correction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            harness=Harness()
+            harness.review=lambda state: {'passed':False,'outcome':'stopped','blocked':True}
+            graph,state=self.graph(tmp,harness)
+            result=graph.invoke(state,{'configurable':{'thread_id':'stop-review'}})
+            self.assertEqual(result['phase'],'stopped')
+            self.assertEqual(harness.implementations,1)
+            self.assertNotIn('corrections',result)
+
     def test_review_correction_then_fresh_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             h=Harness([False,True]);g,s=self.graph(tmp,h)
@@ -137,9 +147,11 @@ class RoleWorkflowTests(unittest.TestCase):
                 first=job._run(state,'implement','prompt')
                 second=job._run(state,'implement','prompt')
             self.assertEqual(launch.call_count,1)
-            self.assertEqual(first['status'],'completed');self.assertEqual(first,second)
+            self.assertEqual(first['status'],'blocked');self.assertEqual(second['status'],'blocked')
+            self.assertIn('Required bound role incomplete',first['reason'])
             command=launch.call_args.args[0]
-            self.assertNotIn('developer',command);self.assertIn('summon',command)
+            self.assertNotIn('developer',command);self.assertNotIn('summon',command)
+            self.assertTrue(any(str(part).endswith('flow-delegation-mcp') for part in command))
             sources=json.loads(launch.call_args.kwargs['env']['FLOW_V2_ROLE_SOURCES'])
             self.assertIn('lead-developer',sources);self.assertIn('quality-reviewer',sources)
             self.assertEqual(len(sources),13)

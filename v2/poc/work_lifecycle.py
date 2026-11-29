@@ -129,7 +129,7 @@ def build(artifacts, harness, checker):
                 return {'status':'scope_required','reason':'Research/planning changed the project candidate without implementation approval; inspect partial effects before continuing','runtime':result.get('runtime',{})}
             return result
         result,refs=Handoffs(artifacts).call(execution,stage,execute)
-        update={**refs,'stage_result':result,'lifecycle_phase':'shaping'}
+        update={**refs,'stage_result':result,'lifecycle_phase':'stopped' if result['status']=='stopped' else 'shaping'}
         if result['status']=='completed':
             ref=artifacts.publish('shaping',stage,{'stage':stage,'content':result['content'],
                 'assignment_ref':proposal,'context_ref':s['context_ref'],'brief_ref':s.get('brief_ref'),
@@ -189,7 +189,7 @@ def build(artifacts, harness, checker):
                 'task': task, 'project_context': project_context, 'check_command': brief['check_command'],
                 'inputs': task_input_digest(task, s['workspace'], project_context),
                 'approved': task_input_digest(task, s['workspace'], project_context),
-                'job_id': s['job_id'], 'deadline': time.time() + s.get('budget_seconds', 600),
+                'job_id': s['job_id'], 'deadline': time.time() + s['budget_seconds'] if s.get('budget_seconds') is not None else None,
                 'corrections': 0, 'attempt': 0, 'lifecycle_phase': 'delivery'}
 
     def closure(s):

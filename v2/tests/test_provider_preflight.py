@@ -12,6 +12,8 @@ from poc.provider_preflight import check, planned, PreflightError
 
 class ProviderPreflightTests(unittest.TestCase):
     def setUp(self):
+        policy=patch('poc.provider_policy.policy',return_value={'ollama_enabled':True})
+        policy.start();self.addCleanup(policy.stop)
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.bundle = self.root/'roles'; (self.bundle/'recipes').mkdir(parents=True)
@@ -128,8 +130,9 @@ class ProviderPreflightTests(unittest.TestCase):
         self.assertFalse((self.home/'codex').exists())
     def test_unknown_missing_and_expired_fail_closed(self):
         self.recipe('unknown','other','model')
-        with self.assertRaisesRegex(PreflightError,'No safe readiness'):
+        with self.assertRaisesRegex(PreflightError,'disabled'):
             check(self.bundle,'other','model',self.profile,self.env)
+        self.recipe('unknown','codex-acp','current')
         with patch('poc.provider_preflight.subprocess.run') as calls:
             with self.assertRaisesRegex(PreflightError,'budget exhausted'):
                 check(self.bundle,'codex-acp','gpt',self.profile,self.env,0)

@@ -1,8 +1,10 @@
+from local_inference_fixture import local_inference_fixture
 import contextlib,io,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from poc import knowledge as k
 from poc.knowledge_health import doctor
+@local_inference_fixture
 class KnowledgeHealthTests(unittest.TestCase):
  def test_seeded_status_shows_supported_setup_and_diagnostics(self):
   with tempfile.TemporaryDirectory() as t:

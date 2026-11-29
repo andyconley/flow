@@ -95,7 +95,7 @@ class InstallTests(unittest.TestCase):
     def test_supported_skill_mapping_and_no_obsolete_coordinator_commands(self):
         install('install', self.home)
         names = {p.parent.name for p in (self.home/'.flow-v2/skills').glob('*/SKILL.md')}
-        self.assertEqual(names, {'flow-'+x for x in ['boot','define','solution','plan','implement','review','status','resume','close','archive','accept','scout','init-project','help']})
+        self.assertEqual(names, {'review'} | {'flow-'+x for x in ['boot','define','solution','plan','implement','review','status','resume','close','archive','accept','scout','init-project','help']})
         for p in (self.home/'.flow-v2/skills').glob('*/SKILL.md'):
             text = p.read_text(); metadata = yaml.safe_load(text.split('---', 2)[1])
             self.assertEqual(metadata['name'], p.parent.name)

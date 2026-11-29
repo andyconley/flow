@@ -33,8 +33,8 @@ class BriefChecker:
             return evidence(brief, state['workspace'], state['brief_ref'], {**result, 'environment': readiness})
         if not readiness['ready']:
             return finish({'passed': False, 'outcome': 'scope_required', 'reason': '; '.join(readiness['errors'])+'; '+readiness['instruction']})
-        remaining = state['deadline'] - time.time()
-        if remaining <= 0:
+        remaining = state['deadline'] - time.time() if state.get('deadline') is not None else None
+        if remaining is not None and remaining <= 0:
             return finish({'passed': False, 'outcome': 'timeout', 'reason': 'Workflow time budget exhausted'})
         command = readiness['command']
         try:
@@ -222,7 +222,9 @@ def summarize(snapshot, artifacts):
                     'instruction': 'Inspect the exact candidate and evidence; choose an explicit new budget (1–86400 seconds) before approving. Recovery permits independent checks and fresh review only.',
                     'command': shlex.join(['flow', '--project', str(artifacts.project), '--work', str(values.get('work_id')),
                                            'resume', '--decision-file', 'DECISION.json'])}
-    return {'work_id': values.get('work_id'),
+    return {'work_id': values.get('work_id'), 'job_id': values.get('job_id'),
+            'stop_requested': bool(values.get('job_id') and (ROOT/'artifacts'/values['job_id']/'STOP').exists()),
+            'stop_command': ['flow','stop','--job',values['job_id']] if values.get('job_id') else None,
             'implementation_profile':values.get('runtime_options',{}).get('implementation_profile'), 'phase': values.get('lifecycle_phase'),
             'delivery_phase': values.get('phase'), 'outcome': work_outcome(values, pending),
             'termination': 'intentional-stop' if intentional else 'blocked' if blocked else None,
@@ -277,11 +279,11 @@ def main(argv=None):
     create.add_argument('--legacy-run', help='Reference an existing legacy run in a NEW work item; never import its approval/checkpoint')
     create.add_argument('--predecessor-work', help='Link a distinct closed native work item as history; no approval is imported')
     create.add_argument('--predecessor-revision', help='Exact current predecessor closure revision; required with --predecessor-work')
-    create.add_argument('--provider', default='chatgpt_codex')
-    create.add_argument('--model', default='gpt-5.6-sol')
+    create.add_argument('--provider', default='codex-acp')
+    create.add_argument('--model', default='current')
     create.add_argument('--implementation-pool', nargs='+', help='Freeze profile names as an approved Goose-selectable implementation pool')
     create.add_argument('--implementation-profile', help='Freeze a runtime profile for the implementation worker; coordinator and independent reviewer remain separately configured')
-    create.add_argument('--budget-seconds', type=int, default=600)
+    create.add_argument('--budget-seconds', type=int, default=None, help='Optional execution deadline in seconds; default: run until completion or operator stop')
     brief = sub.add_parser('brief'); brief.add_argument('--file', required=True, type=Path)
     assign = sub.add_parser('assign'); assign.add_argument('--stage', required=True, choices=STAGES)
     assign.add_argument('--question', required=True)
@@ -346,7 +348,7 @@ def main(argv=None):
                 parser.error('Predecessor must be a distinct work item')
             if args.legacy_run == args.work:
                 parser.error('A legacy handoff requires a distinct new v2 work ID; checkpoints and approvals are not imported')
-            if args.budget_seconds <= 0 or not (args.request or args.brief_file):
+            if (args.budget_seconds is not None and args.budget_seconds <= 0) or not (args.request or args.brief_file):
                 parser.error('Provide a request/brief and a positive budget')
         elif not (state_dir / 'workflow.sqlite').exists():
             parser.error(missing_checkpoint)
@@ -457,7 +459,7 @@ def main(argv=None):
                         parser.error('retry-review requires actor and reason')
                     if old.get('candidate') != digest_tree(project):
                         parser.error('Candidate changed; use a separately approved successor work item')
-                    if old['deadline'] <= time.time():
+                    if old.get('deadline') is not None and old['deadline'] <= time.time():
                         parser.error('Original delivery budget exhausted; no retry started')
                     if saved.next:
                         parser.error('Recovery requires quiescent closed work with no pending execution')

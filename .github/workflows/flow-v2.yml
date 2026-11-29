@@ -26,6 +26,8 @@ jobs:
           cp v2/adapters.package.json v2/runtime/adapters/package.json
           cp v2/adapters.package-lock.json v2/runtime/adapters/package-lock.json
           npm ci --ignore-scripts --prefix v2/runtime/adapters
+      - name: Test native SDK adapters and offline child cancellation
+        run: FLOW_TEST_CODEX_SDK="$PWD/v2/runtime/adapters/node_modules/@openai/codex-sdk/dist/index.js" node --test v2/tests/test_sdk_agent.mjs
       - name: Test workflow, explicit native errors, installer selection and rollback
         working-directory: v2
         run: .venv/bin/python -m unittest discover -s tests -v

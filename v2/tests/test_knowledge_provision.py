@@ -1,9 +1,11 @@
+from local_inference_fixture import local_inference_fixture
 import contextlib,io,json,os,shutil,subprocess,sys,tempfile,unittest,urllib.error
 from pathlib import Path
 from unittest.mock import patch
 from poc import knowledge as k
 from poc import knowledge_provision as p
 
+@local_inference_fixture
 class ProvisionTests(unittest.TestCase):
  def test_plan_has_no_download_and_declares_costs(self):
   with tempfile.TemporaryDirectory() as t,patch.object(p,'online') as online,contextlib.redirect_stdout(io.StringIO()) as out:

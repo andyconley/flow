@@ -25,12 +25,26 @@ def finding_text(findings,limit=2000):
  return rows
 
 class GooseJob:
- def __init__(self,model='llama3.1:8b',timeout=1200,provider='ollama',native_boundary=False,role_bundle=None,namespace_compat=None,implementation_profile=None):self.implementation_profile=implementation_profile;self.role_bundle=Path(role_bundle).resolve() if role_bundle else ROOT/'role-bundle';self.model=model;self.timeout=timeout;self.provider=provider;self.native_boundary=native_boundary;self.namespace_compat=namespace_compat
+ def __init__(self,model='current',timeout=None,provider='codex-acp',native_boundary=False,role_bundle=None,namespace_compat=None,implementation_profile=None):self.implementation_profile=implementation_profile;self.role_bundle=Path(role_bundle).resolve() if role_bundle else ROOT/'role-bundle';self.model=model;self.timeout=timeout;self.provider=provider;self.native_boundary=native_boundary;self.namespace_compat=namespace_compat
  def _run(self,s,kind,prompt,provider_override=None):
   self._delegation=None
-  try:return self._run_owned(s,kind,prompt,provider_override)
+  result=None
+  import threading
+  previous_handler=None
+  if threading.current_thread() is threading.main_thread():
+   previous_handler=signal.getsignal(signal.SIGTERM)
+   def interrupted(signum,frame):raise KeyboardInterrupt('Operator terminated Flow')
+   signal.signal(signal.SIGTERM,interrupted)
+  try:
+   result=self._run_owned(s,kind,prompt,provider_override);return result
   finally:
-   if self._delegation:self._delegation.close()
+   if previous_handler is not None:signal.signal(signal.SIGTERM,previous_handler)
+   if self._delegation:
+    self._delegation.close()
+    if result is not None:
+     result['specialist_cleanup']={'quiescent':self._delegation.result.get('quiescent'),'alive':self._delegation.result.get('alive',[])}
+     if self._delegation.result.get('alive'):result.update(status='uncertain',quiescent=False)
+     if result.get('output'):store(Path(result['output']).with_suffix('.json'),result)
  def _run_owned(self,s,kind,prompt,provider_override=None):
   from .knowledge import home as knowledge_home,read
   enabled=self.namespace_compat if self.namespace_compat is not None else read(knowledge_home()/'native-transport.json',{}).get('namespace_compat',False)
@@ -53,8 +67,12 @@ class GooseJob:
   if kind in {'implement','review'} and self.implementation_profile and s.get('implementation_profile_digest')!=self.implementation_profile['sha256']:
    return {'status':'scope_required','submitted':False,'reason':'Implementation profile differs from approved work configuration'}
   if s['inputs']!=task_input_digest(s['task'],s['workspace'],s.get('project_context','')):return {'status':'scope_required' if self.role_bundle else 'blocked','reason':'approved task/check inputs changed'}
-  budget=min(self.timeout,max(0,s['deadline']-time.time())) if self.role_bundle and s.get('deadline') is not None else self.timeout
-  if budget<=0:return {'status':'timeout','reason':'Approved workflow time budget exhausted; no execution submitted'}
+  budget=self.timeout
+  if s.get('deadline') is not None:budget=min(budget,s['deadline']-time.time()) if budget is not None else s['deadline']-time.time()
+  if budget is not None and budget<=0:return {'status':'timeout','reason':'Approved workflow time budget exhausted; no execution submitted'}
+  stop_directory=ROOT/'artifacts'/s.get('parent_job_id',s['job_id']);stop_directory.mkdir(parents=True,exist_ok=True)
+  stop_file=stop_directory/'STOP'
+  if stop_file.exists():return {'status':'stopped','reason':'Operator stop is recorded; inspect partial effects before explicitly clearing the stop'}
   index=f"{s.get('corrections',0)+1}-{s.get('resume_epoch',0)}" if self.role_bundle else s.get('attempt',0)+1; p=ROOT/'artifacts'/s['job_id']/f'{kind}-{index}.json';p.parent.mkdir(parents=True,exist_ok=True)
   if p.exists():
    prior=json.loads(p.read_text())
@@ -89,6 +107,8 @@ class GooseJob:
    role_bundle = bind_bundle(self.role_bundle, p.parent/f'{kind}-{index}-roles-{time.time_ns()}',
                              bound_task,s.get('project_context',''),implementation_profile=selected)
    operation_sources=sorted(path.stem for path in (role_bundle/'recipes').glob('*.yaml'))
+   from .provider_policy import native_only
+   if native_only() and kind=='review':operation_sources=['quality-reviewer']
    pool=bool(self.implementation_profile and self.implementation_profile['provider']=='pool')
    if pool and kind in {'implement','review'}:
     from .implementation_profiles import allowed_sources
@@ -123,7 +143,13 @@ class GooseJob:
     env['FLOW_V2_FROZEN_PROVIDER_POOL']='1'
     env['FLOW_V2_FROZEN_RECIPE_BINDINGS']=json.dumps(bound_bindings,sort_keys=True)
     record['frozen_recipe_bindings']=bound_bindings
-   cmd[cmd.index('--max-turns')+1]='8'
+   for flag in ('--max-turns','--max-tool-repetitions'):
+    if flag in cmd:
+     position=cmd.index(flag);del cmd[position:position+2]
+  from .provider_policy import native_only
+  if native_only():
+   prompt+='\nSDK execution contract: Goose coordinates only. Use delegate_role with a configured role name, then poll delegation_status until terminal. Do not use summon, implement, research or review directly. Delegate the primary role for this operation and consume its report before producing your result. Use additional Flow roles when useful. Native workers have no Flow turn cap.\n'
+   instructions.write_text(prompt)
   if s.get('response_schema'):
    native_contract='\n\nFINAL response: exactly one JSON document matching this schema; no prose, headings or Markdown fences. '+('Do not call final_output; it is not a native tool. ' if provider.endswith('-acp') else '')+'Schema: '+json.dumps(s['response_schema'],sort_keys=True)
    contract={'version':'1.0.0','title':'Flow '+kind+' contract','description':'Managed task output contract','instructions':prompt,'prompt':prompt+native_contract,'response':{'json_schema':s['response_schema']}}
@@ -134,7 +160,27 @@ class GooseJob:
    else:
     at=cmd.index('--instructions');del cmd[at:at+2]
     cmd+=['--recipe',str(contract_path)]
-  if kind in {'implement','review'} and self.implementation_profile and provider.endswith('-acp'):
+  from .provider_policy import native_only
+  sdk_mode=native_only()
+  if sdk_mode:
+   from .sdk_delegation import SDKDelegation
+   import shlex
+   broker=SDKDelegation(s,role_bundle,env,p.parent/('delegation-'+kind+'-'+str(index)),kind,operation_sources)
+   self._delegation=broker
+   proxy=p.parent/'native-runtime/bin/flow-delegation-mcp'
+   proxy.parent.mkdir(parents=True,exist_ok=True)
+   proxy.write_text('#!/bin/sh\nexec '+shlex.join([sys.executable,str(Path(__file__).with_name('delegation_stdio.py')),str(broker.socket)])+'\n');proxy.chmod(0o755)
+   cmd+=['--with-extension',str(proxy)]
+   # Goose has coordination tools only; all specialists go through the SDK broker.
+   for builtin in ('summon','developer'):
+    if builtin in cmd:
+     position=cmd.index(builtin);del cmd[position-1:position+1]
+   sandbox=Path(profile)
+   env['FLOW_V2_SDK_SCOPE']=str(sandbox)
+   with sandbox.open('a') as scope_file:
+    scope_file.write('\n(allow file-read* (subpath '+json.dumps(str(Path(__file__).parent.resolve()))+') (subpath '+json.dumps(str(broker.evidence))+'))\n(allow file-write* (subpath '+json.dumps(str(broker.evidence))+'))\n')
+   record['delegation_capability']={'transport':'native-sdk','evidence':str(broker.evidence),'roles':operation_sources}
+  elif kind in {'implement','review'} and self.implementation_profile and provider.endswith('-acp'):
    from .native_delegation import Delegation
    import shlex
    selected_role=self.implementation_profile
@@ -161,7 +207,7 @@ class GooseJob:
   record['context_configuration']['context_tokens']=int(env['GOOSE_INPUT_LIMIT']) if env.get('GOOSE_INPUT_LIMIT') else None
   record['context_configuration']['application_basis']='captured launch environment; Goose Ollama maps GOOSE_INPUT_LIMIT to num_ctx'
   if self.role_bundle and s.get('deadline') is not None:
-   budget=min(budget,max(0,s['deadline']-time.time()))
+   budget=min(budget,max(0,s['deadline']-time.time())) if budget is not None else max(0,s['deadline']-time.time())
    if budget<=0:return {'status':'timeout','reason':'Approved workflow time budget exhausted during preflight; no execution submitted','submitted':False}
   from .attempt_evidence import receipt
   record['evidence_receipt']=receipt(record,f'{s["job_id"]}/{kind}-{index}')
@@ -181,24 +227,32 @@ class GooseJob:
     record.update(status='permission_required',reason=str(error),exit=child.returncode,scope_uncertain=True)
     store(p,record);return record
    record['processes']=scope.known;store(p,record)
-   deadline=time.monotonic()+budget
+   deadline=time.monotonic()+budget if budget is not None else None
    next_observation=time.monotonic()
-   while child.poll() is None:
-    scope.observe();record['processes']=scope.known;store(p,record)
-    if record.get('native_client_error_file') and Path(record['native_client_error_file']).is_file():
-     scope.stop();child.wait(timeout=5)
-     break
-    if time.monotonic()>deadline:
-     stopped=scope.stop();child.wait(timeout=5)
-     record.update(status='timeout' if not scope.observe() else 'uncertain',reason='timeout; do not resubmit without reconciliation',stop=stopped);self._observe(record,s,kind,index);store(p,record);return record
-    if time.monotonic()>=next_observation:
-     from .knowledge import home as knowledge_home,trigger
-     try:
-      kh=knowledge_home()
-      record['knowledge_status']=trigger(kh) if (kh/'settings.json').exists() else {'state':'unconfigured'}
-     except Exception as error:record['knowledge_status']={'state':'pending','error':str(error)}
-     self._observe(record,s,kind,index);store(p,record);next_observation=time.monotonic()+5
-    time.sleep(.25)
+   try:
+    while child.poll() is None:
+     scope.observe();record['processes']=scope.known;store(p,record)
+     if stop_file.exists():
+      stopped=scope.stop();child.wait(timeout=5)
+      record.update(status='stopped' if not scope.observe() else 'uncertain',reason='Operator requested stop; inspect partial effects before resuming',stop=stopped,quiescent=not scope.observe(),finished=time.time());store(p,record);return record
+     if record.get('native_client_error_file') and Path(record['native_client_error_file']).is_file():
+      scope.stop();child.wait(timeout=5)
+      break
+     if deadline is not None and time.monotonic()>deadline:
+      stopped=scope.stop();child.wait(timeout=5)
+      record.update(status='timeout' if not scope.observe() else 'uncertain',reason='timeout; do not resubmit without reconciliation',stop=stopped);self._observe(record,s,kind,index);store(p,record);return record
+     if time.monotonic()>=next_observation:
+      from .knowledge import home as knowledge_home,trigger
+      try:
+       kh=knowledge_home()
+       record['knowledge_status']=trigger(kh) if (kh/'settings.json').exists() else {'state':'unconfigured'}
+      except Exception as error:record['knowledge_status']={'state':'pending','error':str(error)}
+      self._observe(record,s,kind,index);store(p,record);next_observation=time.monotonic()+5
+     time.sleep(.25)
+   finally:
+    if child.poll() is None:
+     record["stop"]=scope.stop();child.wait(timeout=5)
+     record.update(status="stopped" if not scope.observe() else "uncertain",quiescent=not scope.observe(),finished=time.time());store(p,record)
    code=child.returncode
   deadline=time.monotonic()+2
   while scope.observe() and time.monotonic()<deadline:time.sleep(.1)
@@ -221,8 +275,14 @@ class GooseJob:
   broker=getattr(self,'_delegation',None)
   if broker:
    record['bound_delegation']=dict(broker.result)
+   if hasattr(broker,'results'):record['sdk_dispatches']=dict(broker.results)
    from .contracts import digest_tree
-   if record['status']=='completed' and (broker.result.get('state')!='completed' or broker.result.get('candidate')!=digest_tree(s['workspace'])):
+   primary='lead-developer' if kind=='implement' else 'quality-reviewer' if kind=='review' else {'shape-define':'business-analyst','shape-solution':'solution-architect','shape-plan':'lead-developer'}.get(kind)
+   if hasattr(broker,'results') and kind=='implement' and pool:
+    primary=next((name for name in broker.results if name.startswith('implement-')),primary)
+   primary_result=broker.results.get(primary,{}) if hasattr(broker,'results') else broker.result
+   if hasattr(broker,'results') and primary_result:record['bound_delegation']=dict(primary_result)
+   if record['status']=='completed' and (primary_result.get('state')!='completed' or broker.result.get('candidate')!=digest_tree(s['workspace'])):
     record.update(status='blocked',reason='Required bound role incomplete or candidate changed outside the delegated role')
   if record['status']=='completed' and s.get('response_schema'):
 
@@ -276,8 +336,8 @@ class GooseJob:
   task=json.dumps({'stage':stage,'assignment':assignment,'approval':s['stage_authorization_ref']},sort_keys=True)
   context=render(Artifacts(s['workspace'],s['work_id']).read(s['context_ref'])['payload'],budget=context_budget(task))
   state={**s,'task':task,'project_context':context,'inputs':task_input_digest(task,s['workspace'],context),
-         'job_id':s['job_id']+'-'+stage+'-'+s['stage_authorization_ref']['revision'][:12],
-         'deadline':time.time()+s.get('budget_seconds',600),'corrections':0,'resume_epoch':0}
+         'parent_job_id':s['job_id'],'job_id':s['job_id']+'-'+stage+'-'+s['stage_authorization_ref']['revision'][:12],
+         'deadline':time.time()+s['budget_seconds'] if s.get('budget_seconds') is not None else None,'corrections':0,'resume_epoch':0}
   prompt=f'''You are the Goose coordinator for Flow's {stage} stage. LangGraph owns dispatch and durable state; the native host is only the conversational interface and human approval surface.
 Delegate through converted role source {roles[stage]} and other configured specialists as appropriate. You own research coordination, comparison, synthesis and the proposed stage result. Do not ask the host model to do research, delegate specialists or write the plan. Ask consequential questions in findings for the human.
 Assignment: {task}
@@ -330,14 +390,14 @@ Every delegate call must select a converted role with source; do not use role-le
 Previous findings: {json.dumps(s.get('findings',[]))}
 Previous test results: {json.dumps(s.get('test_results',{}))}
 Candidate revision: {s.get('candidate','not yet checked')}
-Return only JSON with outcome, findings (array) and test_results (object). Outcomes: completed or correction for implementation; approve or request_changes for review; permission_required, scope_required or blocked for either. For review include candidate_revision exactly as supplied. Preserve actual failures and limitations in findings. Findings may be legacy strings or objects with id, message, evidence, anchor and optional resolution (state open/resolved/dismissed with evidence). Artifact anchors: type artifact, reference with exact path/revision. Code anchors: type code, project-relative path and SHA256 file-content revision, optional line. Report any applied_guidance separately as agent-reported application; retrieval alone does not prove application. Final acceptance belongs to the task graph. Parent 8 turns, children at most {WORKER_MAX_TURNS} Goose turns within the original approved deadline, no merge or deployment."""
+Return only JSON with outcome, findings (array) and test_results (object). Outcomes: completed or correction for implementation; approve or request_changes for review; permission_required, scope_required or blocked for either. For review include candidate_revision exactly as supplied. Preserve actual failures and limitations in findings. Findings may be legacy strings or objects with id, message, evidence, anchor and optional resolution (state open/resolved/dismissed with evidence). Artifact anchors: type artifact, reference with exact path/revision. Code anchors: type code, project-relative path and SHA256 file-content revision, optional line. Report any applied_guidance separately as agent-reported application; retrieval alone does not prove application. Final acceptance belongs to the task graph. No automatic time or turn cap; the operator may stop execution. No merge or deployment."""
   contract={'type':'object','properties':{'outcome':{'type':'string'},'findings':{'type':'array','items':{'anyOf':[{'type':'string'},{'type':'object'}]}},'applied_guidance':{'type':'array'},'test_results':{'type':'object'},'candidate_revision':{'type':'string'}},'required':['outcome','findings','test_results'],'additionalProperties':False}
   try:result=self._run({**s,'response_schema':contract},kind,prompt)
   except PermissionError as error:result={'status':'permission_required','reason':str(error)}
   if result['status']!='completed':
    return result if kind=='implement' else {'outcome':result['status'],'blocked':True,'passed':False,'candidate':s.get('candidate'),'runtime':result,'reason':result.get('reason','Native review did not complete')}
   value=final_object(result['output'])
-  if self.implementation_profile and self.implementation_profile['provider']=='pool':
+  if self.implementation_profile and self.implementation_profile['provider']=='pool' and not result.get('sdk_dispatches'):
    observed=delegations(result['output'])
    allowed={('implement-'+r['name']):r for r in self.implementation_profile['profiles']} if kind=='implement' else {'quality-reviewer':{'provider':'claude-acp','model':'opus'}}
    calls=[row for row in observed if row.get('source') in allowed and row.get('response_observed')]
@@ -345,7 +405,11 @@ Return only JSON with outcome, findings (array) and test_results (object). Outco
    if not calls:
     return {'status':'blocked','outcome':'blocked','blocked':True,'passed':False,'reason':'Required Goose pool dispatch/result consumption was not observed','runtime':result}
   delegated=result.get('bound_delegation',{}).get('report',{})
-  if kind=='review' and delegated and value.get('outcome')=='approve' and delegated.get('verdict')!='approve':
+  if delegated.get('permission_required'):
+   return {'status':'permission_required','outcome':'permission_required','blocked':True,'passed':False,'candidate':s.get('candidate'),'reason':'Native specialist requires operator permission','runtime':result}
+  if kind=='implement' and delegated and (delegated.get('verdict') not in {'completed','implemented'} or delegated.get('success') is not True) and value.get('outcome')=='completed':
+   return {'status':'blocked','reason':'Coordinator completion contradicts specialist result','runtime':result}
+  if kind=='review' and delegated and value.get('outcome')=='approve' and (delegated.get('verdict')!='approve' or delegated.get('success') is not True):
    return {'outcome':'blocked','blocked':True,'passed':False,'candidate':s.get('candidate'),'reason':'Coordinator approval contradicts independent reviewer verdict','runtime':result}
   from .review_findings import validate as validate_findings
   try:validate_findings(value.get('findings', []))

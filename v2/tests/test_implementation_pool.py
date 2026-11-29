@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Frozen explicit Goose choice; single-profile approvals remain immutable."""
 from pathlib import Path
 import tempfile
@@ -67,6 +68,7 @@ class ImplementationPoolTests(unittest.TestCase):
         self.assertEqual(validate(row)['provider'],'codex-acp')
         self.assertNotIn('profiles',row)
 
+@local_inference_fixture
 class LocalPoolTests(unittest.TestCase):
     def local(self,name,model,digest):
         row={'name':name,'provider':'ollama','model':model,'endpoint':'http://127.0.0.1:11434','context_tokens':32768,'output_tokens':-1,'condenser_max_tokens':28672,'model_digest':digest}

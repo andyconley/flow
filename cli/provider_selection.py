@@ -85,12 +85,13 @@ def merge_selection_policy(
             effective["provenance"].setdefault("disabled_candidates", []).append(layer_name)
         if "provider_order" in layer:
             order = _strings(layer["provider_order"], f"{layer_name}.provider_order")
-            if set(order) != set(PROVIDERS) or len(order) != len(PROVIDERS):
-                raise SelectionPolicyError("provider_order must contain ollama, claude, and codex once")
-            # Local-first is an invariant. Lower layers tune hosted ordering only.
-            if order[0] != "ollama":
+            if not order or not set(order).issubset(PROVIDERS) or len(order) != len(set(order)):
+                raise SelectionPolicyError("provider_order must contain distinct supported providers")
+            # Explicit local routes retain their legacy ordering. Hosted-only policy
+            # can omit Ollama entirely; lower layers cannot re-enable omissions.
+            if "ollama" in order and order[0] != "ollama":
                 raise SelectionPolicyError("provider_order must keep ollama first")
-            effective["provider_order"] = order
+            effective["provider_order"] = [provider for provider in order if provider in effective["provider_order"]]
             effective["provenance"]["provider_order"] = layer_name
         if "candidate_priority" in layer:
             priority = _strings(layer["candidate_priority"], f"{layer_name}.candidate_priority")
@@ -161,6 +162,8 @@ def select_candidate(
         seen.add(candidate_id)
         reasons = _candidate_exclusions(candidate, requirements, policy, readiness.get(candidate_id),
                                         allowed, disabled, failures, retryable, family_exclusions)
+        if candidate.get("provider") not in provider_rank:
+            reasons.add("candidate_disabled")
         if reasons:
             exclusions.append({"candidate_id": candidate_id, "reason_codes": sorted(reasons)})
             continue

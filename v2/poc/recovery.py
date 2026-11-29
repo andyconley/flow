@@ -16,7 +16,7 @@ def budget_status(state, now=None):
     return {'proposed_seconds': state.get('budget_seconds', 600), 'policy': policy,
             'remaining_seconds': remaining, 'expired': remaining is not None and remaining <= 0,
             'paused': policy == PAUSE_POLICY and paused is not None,
-            'human_waiting_policy': 'Permission/scope pauses freeze remaining execution time. Uncertain-effect reconciliation retains the original deadline; inspect effects before recovery.' if policy == PAUSE_POLICY else 'Existing record retains its approved wall-clock deadline, including human waiting; no automatic extension.'}
+            'human_waiting_policy': 'No execution deadline; completion or operator stop ends agent execution.' if state.get('deadline') is None else 'Permission/scope pauses freeze remaining execution time. Uncertain-effect reconciliation retains the original deadline; inspect effects before recovery.' if policy == PAUSE_POLICY else 'Existing record retains its approved wall-clock deadline, including human waiting; no automatic extension.'}
 
 
 def require_resume_budget(state):
@@ -93,7 +93,7 @@ def delivery_state(snapshot):
     for task in snapshot.tasks:
         if hasattr(task.state, 'tasks'):
             nested = delivery_state(task.state)
-            if nested.get('deadline') is not None:
+            if 'deadline' in nested:
                 values = nested
     return values
 
