@@ -52,7 +52,8 @@ class RoleRendererTests(unittest.TestCase):
         _, implement = render(self.lead, 'codex')
         _, review = render(self.review, 'claude', responsibility='review')
         self.assertEqual(implement['extensions'], review['extensions'])
-        self.assertEqual(implement['settings']['max_turns'], review['settings']['max_turns'])
+        self.assertNotIn('max_turns', implement['settings'])
+        self.assertNotIn('max_turns', review['settings'])
         for recipe in (implement, review):
             self.assertEqual({p['key'] for p in recipe['parameters']}, {'task', 'project_context'})
             self.assertIn('{{ project_context | indent(2) }}', recipe['instructions'])

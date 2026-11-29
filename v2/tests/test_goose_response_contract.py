@@ -1,8 +1,10 @@
+from local_inference_fixture import local_inference_fixture
 import json,os,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from poc import goose_job
 from poc.contracts import task_input_digest
+@local_inference_fixture
 class ResponseContractTests(unittest.TestCase):
  def exercise(self,provider='ollama',text='{"outcome":"completed"}',exit_code=0,stderr=''):
   with tempfile.TemporaryDirectory() as t:

@@ -99,8 +99,8 @@ print('fixture succeeded')
                 profile, env = native_runtime.prepare(workspace, run, ROOT/'role-bundle')
             scratch = (run/'native-runtime/claude-tmp').resolve()
             self.assertEqual(env['CLAUDE_CODE_TMPDIR'], str(scratch))
-            self.assertEqual(env['GOOSE_SUBAGENT_MAX_TURNS'], str(runtime_env.WORKER_MAX_TURNS))
-            self.assertIn('--max-turns '+str(runtime_env.WORKER_MAX_TURNS),
+            self.assertNotIn('GOOSE_SUBAGENT_MAX_TURNS', env)
+            self.assertNotIn('--max-turns',
                           (run/'native-runtime/claude').read_text())
             self.assertTrue(scratch.is_dir())
             self.assertIn('(allow file-write* (subpath "'+str(scratch)+'"))', profile.read_text())
@@ -120,8 +120,7 @@ print('fixture succeeded')
                 path = bundle/'recipes'/f'{role}.yaml'
                 self.assertEqual({p['key']:p['default'] for p in yaml.safe_load(path.read_text())['parameters']},
                                  {'task':task, 'project_context':context})
-                self.assertEqual(yaml.safe_load(path.read_text())['settings']['max_turns'],
-                                 runtime_env.WORKER_MAX_TURNS)
+                self.assertNotIn('max_turns', yaml.safe_load(path.read_text())['settings'])
                 command = [str(GOOSE), 'run', '--recipe', str(path), '--render-recipe']
                 result = subprocess.run(command, capture_output=True, text=True, env=env)
                 self.assertEqual(result.returncode, 0, result.stdout+result.stderr)

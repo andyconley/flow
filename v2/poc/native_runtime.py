@@ -137,7 +137,7 @@ def prepare(workspace, run_dir, role_bundle, provider=None, model=None, check_co
         +'if ! '+shlex.quote(executable)+' --setting-sources "" auth status --json >/dev/null 2>&1; then\n'
         +'  umask 077\n  printf "%s\\n" '+shlex.quote(auth_error)+' > '+shlex.quote(str(client_error)+'.tmp')+'\n  /bin/mv '+shlex.quote(str(client_error)+'.tmp')+' '+shlex.quote(str(client_error))+'\n'
         +'  echo "Flow Claude authentication preflight failed; native sign-in is required in its private configuration." >&2\n  exit 77\nfi\n'
-        +'exec '+shlex.quote(executable)+' --setting-sources "" --disable-slash-commands --settings \'{"disableAllHooks":true,"enabledPlugins":{},"autoMemoryEnabled":false}\' --max-turns '+str(WORKER_MAX_TURNS)+' --no-session-persistence --debug-file "'+str(debug)+'" "$@"\n');claude.chmod(0o755)
+        +'exec '+shlex.quote(executable)+' --setting-sources "" --disable-slash-commands --settings \'{"disableAllHooks":true,"enabledPlugins":{},"autoMemoryEnabled":false}\' --no-session-persistence --debug-file "'+str(debug)+'" "$@"\n');claude.chmod(0o755)
     env=environment(project=workspace,provider=provider,model=model)
     if provider!='ollama':env.pop('OLLAMA_HOST',None)
     from .implementation_profiles import apply_environment
@@ -151,7 +151,7 @@ def prepare(workspace, run_dir, role_bundle, provider=None, model=None, check_co
                CLAUDE_CODE_TMPDIR=str(scratch),
                HOME=str(home), TMPDIR=str(temporary), TMPPREFIX=str(temporary/'zsh'),
                PYTHONPYCACHEPREFIX=str(home/'pycache'),
-               GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_OPTIONAL_LOCKS='0',GOOSE_SUBAGENT_MAX_TURNS=str(WORKER_MAX_TURNS))
+               GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_OPTIONAL_LOCKS='0')
     if local_port and provider in ('codex-acp','chatgpt_codex'):
         env.update(HTTP_PROXY='http://127.0.0.1:9',HTTPS_PROXY='http://127.0.0.1:9',ALL_PROXY='http://127.0.0.1:9',NO_PROXY='localhost,127.0.0.1,::1')
     if namespace_endpoint:

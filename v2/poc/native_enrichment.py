@@ -1,10 +1,10 @@
-"""One bounded, tool-free Codex subscription call; exact-quote validated edges only."""
+"""One tool-free Codex SDK call; exact-quote validated edges only."""
 from pathlib import Path
 import hashlib,json,re,subprocess,time,uuid
 import yaml
 from . import knowledge as k
 
-VERSION='native-codex-enrichment-v1'
+VERSION='native-codex-sdk-enrichment-v2'
 def sha(value):return hashlib.sha256(value.encode()).hexdigest()
 def records(stage):
     result=[]
@@ -82,16 +82,21 @@ def call(prompt,schema,stage):
     setup();run=stage/'native-call';run.mkdir();bundle=run/'roles';(bundle/'recipes').mkdir(parents=True)
     scope,env=prepare(stage,run,bundle,provider='codex-acp',model='current')
     check(bundle,'codex-acp','current',scope,env,time.time()+15,workspace=stage)
-    schema_path=run/'schema.json';schema_path.write_text(json.dumps(schema));output=run/'result.json'
-    command=[str(ROOT/'runtime/adapters/node_modules/.bin/codex'),'exec','--ignore-user-config','--skip-git-repo-check','--ephemeral','--sandbox','read-only','--json','--disable','shell_tool','--disable','unified_exec','--disable','apps','--disable','browser_use','--disable','sleep_tool','--disable','tool_suggest','-c','web_search="disabled"','-c','project_doc_max_bytes=0','--output-schema',str(schema_path),'--output-last-message',str(output),'-']
-    child=subprocess.Popen(['/usr/bin/sandbox-exec','-f',str(scope),*command],cwd=stage,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
-    try:stdout,stderr=child.communicate(prompt,timeout=180)
-    except subprocess.TimeoutExpired:
+    output=run/'result.json';request=run/'request.json'
+    request.write_text(json.dumps({'provider':'codex-acp','model':'current','workspace':str(stage),'prompt':prompt,'schema':schema,'result':str(output),'readOnly':True,'toolFree':True}))
+    with Path(scope).open('a') as sandbox:
+        sandbox.write('\n(allow file-read* (subpath '+json.dumps(str(Path(__file__).parent.resolve()))+'))\n')
+    from .runtime_env import node_binary
+    command=[node_binary(),str(Path(__file__).with_name('sdk_agent.mjs')),str(request)]
+    child=subprocess.Popen(['/usr/bin/sandbox-exec','-f',str(scope),*command],cwd=stage,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True)
+    try:stdout,stderr=child.communicate()
+    except BaseException:
         import os,signal
-        os.killpg(child.pid,signal.SIGTERM)
+        try:os.killpg(child.pid,signal.SIGTERM)
+        except ProcessLookupError:pass
         try:child.communicate(timeout=5)
         except subprocess.TimeoutExpired:os.killpg(child.pid,signal.SIGKILL);child.communicate()
-        raise RuntimeError('Native enrichment timed out; previous snapshot retained')
+        raise
     (run/'events.jsonl').write_text(stdout);(run/'stderr.log').write_text(stderr)
     if child.returncode or not output.is_file():raise RuntimeError('Native Codex enrichment failed; see '+str(run)+'; no provider fallback or auth changes attempted')
     for line in stdout.splitlines():

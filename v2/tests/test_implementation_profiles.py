@@ -16,6 +16,8 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class ProfileTests(unittest.TestCase):
     def setUp(self):
+        policy=patch('poc.provider_policy.policy',return_value={'ollama_enabled':True})
+        policy.start();self.addCleanup(policy.stop)
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name);self.user=self.root/'.flow/user';self.user.mkdir(parents=True)
         self.project=self.root/'project';self.project.mkdir()
@@ -110,7 +112,7 @@ class ProfileTests(unittest.TestCase):
         with SqliteSaver.from_conn_string(str(state_dir/'workflow.sqlite')) as saver:
             values=saver.get({'configurable':{'thread_id':'selected'}})['channel_values']
         self.assertEqual(values['runtime_options']['implementation_profile'],selected)
-        self.assertEqual(values['runtime_options']['provider'],'chatgpt_codex')
+        self.assertEqual(values['runtime_options']['provider'],'codex-acp')
         with contextlib.redirect_stderr(io.StringIO()),self.assertRaises(SystemExit):
             glg.main(['--project',str(self.project),'--work','selected','resume','--implementation-profile','fast'])
 
@@ -203,5 +205,5 @@ class ProfileTests(unittest.TestCase):
         with patch.object(job,'_run',return_value={'status':'blocked','reason':'fixture'}) as run:
             job.implement({'task':'fixture','workspace':str(self.project)})
         prompt=run.call_args.args[2]
-        self.assertIn('source lead-developer using its frozen implementation profile',prompt)
+        self.assertIn('delegate_implementation',prompt)
         self.assertIn('Do not edit directly or override its provider/model',prompt)

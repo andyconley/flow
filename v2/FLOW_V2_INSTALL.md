@@ -110,13 +110,14 @@ allows one full hourly reset. Metadata errors never print tokens or response
 bodies. Public consumer checks stay anonymous and still must pass.
 
 Installation/update does not start coding/review-provider inference, account login
-or a live agent smoke run. Knowledge provisioning may run the already selected
+or a live agent smoke run. With explicit Ollama opt-in, knowledge provisioning may run the selected
 local extraction model and build a new audited generation when its pipeline
 fingerprint changes, even while reusing downloaded assets. Authored notes and
 settings are preserved; generated snapshot selection can advance after audit. Native clients own sign-in; any later worker auth pause is separate from
 release readiness. After updating, open a fresh native host session to refresh
-skills. The host delegates all stage coordination through the CLI graph; it does
-not research or plan the work itself.
+skills. Delivery stages retain Goose coordination and LangGraph state; specialists
+execute via native SDKs. Standalone `/review` and `/flow-review --native` instead
+use current-host subagents directly. See `docs/native-sdk-and-reviews.md`.
 
 ## Stage commands
 

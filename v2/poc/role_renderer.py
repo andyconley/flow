@@ -109,7 +109,7 @@ def render(composed, provider, model=None, responsibility="implement"):
         'parameters': [{'key': key, 'input_type': 'string', 'requirement': 'required', 'description': description}
                        for key, description in RECIPE_PARAMETERS],
         'extensions': COMMON_EXTENSIONS,
-        'settings': {'goose_provider': actual_provider, 'goose_model': actual_model, 'max_turns': 4},
+        'settings': {'goose_provider': actual_provider, 'goose_model': actual_model},
         'response': {'json_schema': RESULT_SCHEMA},
     }
     return agent, recipe
@@ -154,7 +154,7 @@ def bind_bundle(source, destination, task, project_context, implementation_profi
         'tag:yaml.org,2002:str', value, style='|' if '\n' in value else None))
     for path in (destination/'recipes').glob('*.yaml'):
         recipe = yaml.safe_load(path.read_text())
-        recipe.setdefault('settings', {})['max_turns'] = WORKER_MAX_TURNS
+        recipe.setdefault('settings', {}).pop('max_turns', None)
         from .knowledge import home as knowledge_home
         kh=knowledge_home()
         if (kh/'settings.json').exists() and (kh/'CURRENT.json').exists():

@@ -134,7 +134,6 @@ extensions:
 settings:
   goose_provider: claude-acp
   goose_model: haiku
-  max_turns: 4
 response:
   json_schema:
     type: object

@@ -18,6 +18,7 @@ class StageCoordinationTests(unittest.TestCase):
         class Harness:
             def shape(self,state,stage,assignment):
                 outer.calls.append(stage)
+                if outer.mode=='stopped':return {'status':'stopped','reason':'Operator requested stop'}
                 if outer.mode=='permission':return {'status':'permission_required','reason':'fixture permission'}
                 if outer.mode=='write':(outer.project/'unapproved.py').write_text('partial effect')
                 if outer.mode=='crash':raise RuntimeError('crash after intent')
@@ -40,6 +41,14 @@ class StageCoordinationTests(unittest.TestCase):
 
     def run_stage(self,stage,reference):
         return self.graph.invoke(Command(resume={'action':'run-stage','stage':stage,'actor':'Andy','assignment_ref':reference}),self.cfg)
+
+    def test_operator_stop_ends_shaping_without_research_publication_or_redispatch(self):
+        self.mode='stopped';reference=self.assign('define')
+        result=self.run_stage('define',reference)
+        self.assertEqual(result['lifecycle_phase'],'stopped')
+        self.assertEqual(result.get('shaping_refs',{}),{})
+        self.assertEqual(self.calls,['define'])
+        self.assertFalse(self.graph.get_state(self.cfg).next)
 
     def test_full_shaping_is_runtime_owned_and_brief_stays_unapproved(self):
         for stage in ('define','solution','plan'):

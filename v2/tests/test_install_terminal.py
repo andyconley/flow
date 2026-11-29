@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Real pipe/controlling-terminal/session boundaries; no installs or acquisition."""
 import errno
 import http.server
@@ -18,6 +19,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@local_inference_fixture
 class InstallerTerminalTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='flow-terminal-consent-')

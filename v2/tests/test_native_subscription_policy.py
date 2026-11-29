@@ -114,3 +114,22 @@ class NativeInputRejection(unittest.TestCase):
     trigger.assert_not_called();snapshot.assert_not_called()
 
 if __name__=='__main__':unittest.main()
+
+class NativeEnrichmentSDKCall(unittest.TestCase):
+ def test_tool_free_enrichment_uses_sdk_without_agent_timeout(self):
+  from types import SimpleNamespace
+  from poc import runtime_env,native_runtime,provider_preflight
+  with tempfile.TemporaryDirectory() as folder:
+   stage=Path(folder);scope=stage/'scope.sb';scope.write_text('fixture')
+   class Child:
+    returncode=0
+    def communicate(self,*args,**kwargs):
+     self_test.assertFalse(args);self_test.assertNotIn('timeout',kwargs)
+     return '', ''
+   self_test=self
+   def launch(command,**kwargs):
+    self.assertTrue(command[-2].endswith('sdk_agent.mjs'))
+    request=json.loads(Path(command[-1]).read_text());self.assertTrue(request['toolFree']);self.assertEqual(request['provider'],'codex-acp')
+    Path(request['result']).write_text('{"sources":[]}');return Child()
+   with patch.object(runtime_env,'setup'),patch.object(native_runtime,'prepare',return_value=(scope,{})),patch.object(provider_preflight,'check'),patch.object(module.subprocess,'Popen',side_effect=launch):
+    self.assertEqual(module.call('exact quotes',{'type':'object'},stage),{'sources':[]})

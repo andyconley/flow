@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Distribution fixtures: real Git transport and installed code, no private publishing."""
 import contextlib,io,json,os,shutil,socket,subprocess,sys,tarfile,tempfile,time,unittest
 from pathlib import Path
@@ -5,6 +6,7 @@ from unittest.mock import patch
 from poc import knowledge as k
 from poc.knowledge_tools import require_ready,KnowledgeUnavailable
 
+@local_inference_fixture
 class DistributionTests(unittest.TestCase):
  def test_corpus_only_changes_run_offline_workflow(self):
   import yaml
@@ -64,11 +66,13 @@ class DistributionTests(unittest.TestCase):
      self.assertEqual(before,runtime.read_bytes());self.assertEqual('Unpromoted authored local edit.\n',(local/'notes/a.md').read_text())
    finally:daemon.terminate();daemon.wait(timeout=5)
 
+@local_inference_fixture
 class FreshInstallKnowledgeTests(unittest.TestCase):
  def test_real_install_seed_and_local_update_without_runtime_change(self):
   from tests.test_managed_release import ManagedReleaseTests
   from poc import managed,goose_artifact
   fixture=ManagedReleaseTests();fixture.setUp();self.addCleanup(fixture.doCleanups)
+  policy=fixture.home/'.flow/user/runtime.toml';policy.parent.mkdir(parents=True);policy.write_text('[execution_policy]\nollama_enabled=true\n')
   source=fixture.root/'code';shutil.copytree(k.SHARED,source/'knowledge')
   for name in ('adapters.package.json','adapters.package-lock.json'):shutil.copyfile(k.REPO/'v2'/name,source/'v2'/name)
   archive=fixture.bundle/'flow-code.tar.gz'
@@ -93,6 +97,7 @@ class FreshInstallKnowledgeTests(unittest.TestCase):
   self.assertEqual(before,note.read_bytes());self.assertEqual(version,real_run([str(launcher),'--version'],capture_output=True,text=True,env={**os.environ,'HOME':str(fixture.home)},check=True).stdout)
   self.assertTrue(any('--no-index' in step for step in steps));self.assertTrue(list((local/'backups').glob('*.zip')))
 
+@local_inference_fixture
 class ReadinessBoundaryTests(unittest.TestCase):
  def test_missing_bm_dependency_does_not_fall_back(self):
   with tempfile.TemporaryDirectory() as t:
@@ -116,6 +121,7 @@ class ReadinessBoundaryTests(unittest.TestCase):
     save('http://127.0.0.1:11435/v1',True);self.assertIsNone(n.local_codex_endpoint())
     save('https://example.com/v1',False);self.assertIsNone(n.local_codex_endpoint())
 
+@local_inference_fixture
 class ProvisioningBehaviorTests(unittest.TestCase):
  @unittest.skipUnless(os.environ.get('FLOW_TEST_SETUP')=='1','explicit offline provisioning integration')
  def test_empty_wheelhouse_and_missing_model_block_without_data_loss(self):

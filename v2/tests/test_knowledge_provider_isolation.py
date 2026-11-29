@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Managed launch regressions: extraction settings never select agent inference."""
 import json
 import os
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from poc import glg, native_runtime, runtime_env
 
 
+@local_inference_fixture
 class KnowledgeProviderIsolationTests(unittest.TestCase):
     def test_dedicated_extraction_endpoint_does_not_replace_agent_endpoint(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -358,11 +358,12 @@ def provision_knowledge(release,root,mode,model_policy='offline'):
                 failure=KnowledgeCancellationUncertain('Cannot confirm provisioning group stopped; root PID '+str(child.pid)+'; inspect before retry');failure.processes={'root_pid':child.pid,'identity_unavailable':True}
                 raise failure from error
             raise
-        deadline=time.monotonic()+1800
+        from .provider_policy import native_knowledge
+        deadline=None if native_knowledge() else time.monotonic()+1800
         try:
             while child.poll() is None:
                 scope.observe()
-                if time.monotonic()>=deadline:raise subprocess.TimeoutExpired(command,1800)
+                if deadline is not None and time.monotonic()>=deadline:raise subprocess.TimeoutExpired(command,1800)
                 time.sleep(.2)
             if child.returncode:raise subprocess.CalledProcessError(child.returncode,command)
         except BaseException:

@@ -1,3 +1,4 @@
+from local_inference_fixture import local_inference_fixture
 """Install/update consent and knowledge transaction tests; no acquisition/models."""
 import contextlib
 import io
@@ -28,6 +29,7 @@ class KnowledgeGateFixture:
         with k.locked(self.root):k.reconcile_shared(self.root)
 
 
+@local_inference_fixture
 class KnowledgeGateTests(KnowledgeGateFixture, unittest.TestCase):
     def test_noninteractive_missing_never_reads_or_downloads(self):
         with self.assertRaisesRegex(ValueError,'requires consent'):
@@ -124,6 +126,7 @@ class KnowledgeTransactionFixture:
         k.write(self.store/'CURRENT.json',{'generation':'known-good'})
 
 
+@local_inference_fixture
 class KnowledgeTransactionTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_failure_before_activation_restores_authority_and_preserves_assets(self):
         self.seed('User authored.\n');before=(self.store/'settings.json').read_bytes()
@@ -162,6 +165,7 @@ class KnowledgeTransactionTests(KnowledgeTransactionFixture, unittest.TestCase):
         self.assertEqual('Manual edit.\n',(self.store/'notes/local.md').read_text())
 
 
+@local_inference_fixture
 class KnowledgeConcurrencyTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_failed_install_preserves_unexpected_manual_edits_and_deletions(self):
         self.seed('Before.\n')
@@ -199,6 +203,7 @@ class KnowledgeConcurrencyTests(KnowledgeTransactionFixture, unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Knowledge edits prevent rollback'):managed.rollback(self.fixture.home)
         self.assertEqual('Manual boundary edit.\n',(self.store/'notes/local.md').read_text())
 
+@local_inference_fixture
 class KnowledgeAuditBoundaryTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_audit_uses_intended_bytes_even_if_manual_edit_precedes_record(self):
         self.seed('Before.\n');replace=Path.replace
@@ -223,6 +228,7 @@ class KnowledgeAuditBoundaryTests(KnowledgeTransactionFixture, unittest.TestCase
         self.assertEqual('Original authority.\n',(self.store/'notes/local.md').read_text())
         self.assertFalse((self.store/'install-status.json').exists())
 
+@local_inference_fixture
 class KnowledgeSuccessfulManualTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_success_does_not_let_later_rollback_erase_during_install_manual_edit(self):
         self.seed('Before.\n')
@@ -235,6 +241,7 @@ class KnowledgeSuccessfulManualTests(KnowledgeTransactionFixture, unittest.TestC
         self.assertTrue((self.store/'new-user-config.json').exists())
 
 
+@local_inference_fixture
 class KnowledgeCLISelectionTests(unittest.TestCase):
     def test_policies_are_forwarded_and_metadata_checks_never_provision(self):
         manifest={'version':'v-fixture','source_sha':'a'*40,'supported_targets':['Darwin-arm64']}
@@ -255,6 +262,7 @@ class KnowledgeCLISelectionTests(unittest.TestCase):
                 self.assertEqual(policy,worker.call_args.kwargs['model_policy'])
 
 
+@local_inference_fixture
 class KnowledgeBusyTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_busy_writer_rejects_update_before_snapshot_or_mutation(self):
         self.seed('Before.\n')
@@ -267,6 +275,7 @@ class KnowledgeBusyTests(KnowledgeTransactionFixture, unittest.TestCase):
         self.assertFalse((self.store/'last-install-failure.json').exists())
 
 
+@local_inference_fixture
 class KnowledgeFailureBoundaryTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_uncertain_execution_preserves_state_and_blocks_retry(self):
         self.seed('Before.\n')
@@ -290,6 +299,7 @@ class KnowledgeFailureBoundaryTests(KnowledgeTransactionFixture, unittest.TestCa
         self.assertFalse(k.read(self.store/'last-install-failure.json')['runtime_activated'])
 
 
+@local_inference_fixture
 class KnowledgeActivationWindowTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_manual_edit_during_surface_activation_is_not_owned_by_rollback(self):
         from poc import install as surfaces
@@ -303,6 +313,7 @@ class KnowledgeActivationWindowTests(KnowledgeTransactionFixture, unittest.TestC
         self.assertEqual('Manual activation-time edit.\n',(self.store/'notes/local.md').read_text())
 
 
+@local_inference_fixture
 class KnowledgeBootstrapConsentTests(KnowledgeGateFixture, unittest.TestCase):
     def test_piped_bootstrap_uses_controlling_terminal_not_script_stdin(self):
         terminal=io.StringIO('defer\n')
@@ -315,6 +326,7 @@ class KnowledgeBootstrapConsentTests(KnowledgeGateFixture, unittest.TestCase):
         self.online.assert_not_called()
 
 
+@local_inference_fixture
 class KnowledgePriorManualEditTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_same_version_update_does_not_accept_earlier_edits_for_rollback(self):
         self.seed('Before.\n');(self.store/'notes/deleted.md').write_text('Retain user deletion.\n')
@@ -328,6 +340,7 @@ class KnowledgePriorManualEditTests(KnowledgeTransactionFixture, unittest.TestCa
         self.assertFalse((self.store/'notes/deleted.md').exists());self.assertTrue((self.store/'added-config.json').exists())
 
 
+@local_inference_fixture
 class KnowledgeRuntimeRollbackTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_normal_processing_guards_rollback_and_explicit_install_preserves_state(self):
         self.seed('Authored text remains authoritative.\n')
@@ -348,6 +361,7 @@ class KnowledgeRuntimeRollbackTests(KnowledgeTransactionFixture, unittest.TestCa
         self.assertEqual(before,managed.knowledge_inventory(self.fixture.home/'.flow/v2'))
 
 
+@local_inference_fixture
 class KnowledgeLegacyTargetTests(KnowledgeTransactionFixture, unittest.TestCase):
     def test_legacy_manifest_without_hook_requires_explicit_defer(self):
         self.seed('Preserve local authored note.\n')
@@ -366,6 +380,7 @@ class KnowledgeLegacyTargetTests(KnowledgeTransactionFixture, unittest.TestCase)
         self.assertEqual('preserve-runtime',k.read(self.store/'settings.json')['python'])
 
 
+@local_inference_fixture
 class KnowledgeActivationSummaryTests(KnowledgeTransactionFixture, unittest.TestCase):
     def invoke(self,manifest,runner):
         real_install=managed.install_release
@@ -397,6 +412,7 @@ class KnowledgeActivationSummaryTests(KnowledgeTransactionFixture, unittest.Test
             self.assertEqual('',out)
 
 
+@local_inference_fixture
 class KnowledgeProvisionedModelRaceTests(KnowledgeTransactionFixture, unittest.TestCase):
     def exercise_race(self,actual_digest):
         self.seed('Retain authored note.\n')

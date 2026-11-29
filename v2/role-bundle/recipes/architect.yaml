@@ -165,7 +165,6 @@ extensions:
 settings:
   goose_provider: claude-acp
   goose_model: opus
-  max_turns: 4
 response:
   json_schema:
     type: object

@@ -1,5 +1,11 @@
 # Flow
 
+Provider and review changes in this checkout: Goose coordinates native SDK
+specialists; Ollama defaults off and new agent execution has no deadline.
+Standalone `/review` uses the current host's Flow subagents without Goose or
+LangGraph. See [configuration, stopping, and native reviews](docs/native-sdk-and-reviews.md).
+
+
 Flow v2 uses Goose and LangGraph to coordinate definition, solution, planning,
 implementation and review. Your native Claude/Codex host handles conversation
 and human decisions. It does not become the researcher, specialist dispatcher

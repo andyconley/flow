@@ -191,7 +191,6 @@ extensions:
 settings:
   goose_provider: codex-acp
   goose_model: gpt-5.6-terra
-  max_turns: 4
 response:
   json_schema:
     type: object

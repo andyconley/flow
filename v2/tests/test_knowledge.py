@@ -1,8 +1,10 @@
+from local_inference_fixture import local_inference_fixture
 import hashlib,json,os,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 from poc import knowledge as k
 
+@local_inference_fixture
 class KnowledgeTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.base=Path(self.tmp.name);self.root=self.base/'local';self.shared=self.base/'shared';(self.shared/'cards').mkdir(parents=True)

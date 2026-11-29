@@ -12,3 +12,11 @@ Specialist expertise is available under `SOURCE/role-bundle/.agents/agents/` and
 Explain Flow v2.0: native host owns shaping/user decisions; LangGraph owns state/approvals; Goose owns specialist execution/provider choices. Run `FLOW_V2 --help` or `FLOW_V2 --version` if needed. Read SOURCE/FLOW_V2_INSTALL.md for the command mapping, selection/update/restore instructions and current limitations. List the 13 existing specialist roles only when useful; do not run a role qualification campaign. Native flow-* skill names select this workflow only after explicit cutover, or through the side-by-side flow-v2 entry skill. Never silently route an existing v1 run into v2.
 
 Informational operations: `metrics [summary|sessions|context]` reads Goose observations, `cost`/`harvest`/`normalize` preserve native-history reporting, and `model context/resolve` remains read-only. Discovery: `runs`, `status --legacy`, `archive list/search` (plus qualified `legacy-*` views), `backlog`, `gaps`, and `projects --file`. Do not invent missing native metrics, bills, registry contracts or checkpoint compatibility. See `SOURCE/FLOW_V2_OPERATIONS.md` for exact syntax and ownership; no new usage/rate gates apply.
+
+Standalone reviews: `/review SUBJECT` or `/flow-review --native SUBJECT` uses
+`SKILLS/review/SKILL.md`. The current native host dispatches Flow roles and
+knowledge directly to its own subagents, without Goose or LangGraph. Shell
+`FLOW_V2 review --request REQUEST --roles ROLE... --host codex|claude` prepares
+the packet only. Workflow agents use native SDKs; new work has no execution
+deadline unless one is explicitly requested. `FLOW_V2 stop --job JOB_ID` requests
+cancellation and preserves partial effects.
