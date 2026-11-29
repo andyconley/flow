@@ -2,6 +2,16 @@
 
 All notable changes to flow are generated from Conventional Commits. Longer design context belongs in the documentation changed by the release.
 
+## [0.57.0](https://github.com/andyconley/flow/compare/v0.56.2...v0.57.0) (2026-11-28)
+
+### Features
+
+* **v2:** use native SDK specialists and add host-native reviews ([5cfd01f](https://github.com/andyconley/flow/commit/5cfd01fccd4c2444974aca93f1e82e530a393070))
+
+### Tests
+
+* **v2:** expect uncapped bundled role recipes ([b6fb804](https://github.com/andyconley/flow/commit/b6fb80464f21d589c157e85ddf388b1933bcd355))
+
 ## [0.56.2](https://github.com/andyconley/flow/compare/v0.56.1...v0.56.2) (2026-11-10)
 
 ### Bug Fixes
