@@ -137,11 +137,18 @@ def local_model_digest(endpoint,model):
     if found[0].get('remote_model') or found[0].get('remote_host'):raise LocalModelRequiredError('Cloud-hosted extraction models are unsupported; choose downloaded locally executed weights')
     return found[0]['digest']
 
+def vectors_enabled(root):
+    return read(root/'settings.json',{}).get('vectors_enabled') is True
+
+def vectors_ready(root):
+    try:return read(snapshot(root)/'receipt.json',{}).get('audit',{}).get('physical_vectors_verified') is True
+    except (OSError,RuntimeError,ValueError):return False
+
 def fingerprint(root):
     cfg=read(root/'settings.json',{})
     authored={n:digest(b) for n,b in inventory(root/'notes').items()}
     from .provider_policy import native_only
-    if native_only():cfg={'python':cfg.get('python'),'mode':'native-lexical-v1'}
+    if native_only():cfg={'python':cfg.get('python'),'mode':'native-vector-v1' if vectors_enabled(root) else 'native-lexical-v1',**({'cache':cfg.get('cache')} if vectors_enabled(root) else {})}
     if cfg.get('model_digest'):
         observed=local_model_digest(cfg['ollama'],cfg['model'])
         if str(observed).removeprefix('sha256:')!=str(cfg['model_digest']).removeprefix('sha256:'):raise ValueError('Configured extraction model digest changed; expected '+str(cfg['model_digest'])+', observed '+str(observed)+'. Review/configure the intended model explicitly; the prior snapshot remains selected.')
@@ -155,7 +162,8 @@ def status(root):
         current=read(root/'CURRENT.json',{});state=read(root/'status.json',{})
         try:wanted=fingerprint(root);pending=current.get('fingerprint')!=wanted
         except Exception as error:return {'state':'failed','pending':True,'input_error':str(error),'mode':'native-lexical'}
-        return {**state,'state':state.get('state','pending') if pending else 'ready','pending':pending,'ingestion':'lexical','search':'text','semantic_search':'disabled','enrichment':'codex-subscription','snapshot':current.get('generation'),'desired':wanted}
+        vectors=vectors_enabled(root)
+        return {**state,'state':state.get('state','pending') if pending else 'ready','pending':pending,'ingestion':'native-sdk-vector' if vectors else 'lexical','search':'hybrid' if vectors else 'text','semantic_search':('enabled' if vectors_ready(root) else 'pending') if vectors else 'disabled','enrichment':'codex-subscription','snapshot':current.get('generation'),'desired':wanted}
 
     from .knowledge_health import hint
     state={**read(root/'status.json',{'state':'pending','reason':'not processed'}),'provisioning':hint(root),'installation':read(root/'install-status.json',{}),'last_install_failure':read(root/'last-install-failure.json',{})}
@@ -225,7 +233,7 @@ def process(root,builder=None):
                     from .native_enrichment import enrich
                     enrichment=enrich(stage)
                     write(stage/'native-enrichment-summary.json',enrichment)
-                worker_command(root,stage,'build-text' if native_knowledge() else 'build');result=read(stage/'audit.json')
+                worker_command(root,stage,('build-native' if vectors_enabled(root) else 'build-text') if native_knowledge() else 'build');result=read(stage/'audit.json')
             if not result or not result.get('passed') or result.get('unresolved_edges'):raise ValueError('Snapshot audit failed or unresolved graph endpoints')
             after=inventory(stage/'notes')
             if set(before)!=set(after) or any(source(before[n].decode())!=source(after[n].decode()) for n in before):raise ValueError('Enrichment changed authored content or inventory')
@@ -269,9 +277,11 @@ def query(root,query,mode='hybrid',role=None):
     native=native_knowledge()
     if native:
         if mode not in ('text','hybrid','vector'):raise ValueError('Invalid search mode')
-        if mode=='vector':raise ValueError('Vector search is disabled by native-only policy; use text search')
+        if mode=='vector' and not vectors_enabled(root):raise ValueError('Vector search is disabled by native-only policy; use text search')
     if os.environ.get('FLOW_KNOWLEDGE_READONLY')!='1':trigger(root)
-    if native:
+    vector_pending=native and vectors_enabled(root) and not vectors_ready(root)
+    if vector_pending and mode=='vector':raise ValueError('No audited vector snapshot yet; run flow knowledge process. The previous text snapshot remains available.')
+    if native and (not vectors_enabled(root) or vector_pending):
         import sqlite3,re
         p=snapshot(root)
         terms=re.findall(r'\w+',query)
@@ -288,7 +298,7 @@ def query(root,query,mode='hybrid',role=None):
             item=dict(row);note=p/'notes'/Path(item['file_path']).name
             if note.is_file():item['content']=source(note.read_text())
             results.append(item)
-        return {'results':results,'search_type':'text','requested_mode':mode,'semantic_search':'disabled','snapshot':p.name,'ingestion':'lexical'}
+        return {'results':results,'search_type':'text','requested_mode':mode,'semantic_search':'pending' if vector_pending else 'disabled','snapshot':p.name,'ingestion':'lexical'}
 
     p=snapshot(root)
     # Native BM CLI can write initialization metadata; private per-read copy keeps
@@ -324,6 +334,7 @@ def main(argv=None):
     for option in ('python','cache','model','ollama'):health.add_argument('--'+option)
     setup=sub.add_parser('setup');setup.add_argument('--python',default=sys.executable);modes=setup.add_mutually_exclusive_group();modes.add_argument('--wheelhouse',type=Path);modes.add_argument('--download',action='store_true');setup.add_argument('--rebuild-runtime',action='store_true');setup.add_argument('--model');setup.add_argument('--ollama')
     c=sub.add_parser('configure');c.add_argument('--python',required=True);c.add_argument('--cache',required=True);c.add_argument('--model',default='qwen3:4b');c.add_argument('--ollama',default='http://127.0.0.1:11434')
+    vectors=sub.add_parser('vectors',help='Enable cached local ONNX vectors independently of the extraction provider');vectors.add_argument('mode',choices=('on','off'))
     transport=sub.add_parser('namespace-compat');transport.add_argument('mode',choices=('on','off'))
     f=sub.add_parser('fetch');f.add_argument('--from-directory',type=Path);f.add_argument('--ref',default='main')
     w=sub.add_parser('write');w.add_argument('name');w.add_argument('--from-file',type=Path,required=True)
@@ -371,6 +382,12 @@ def main(argv=None):
                 write(root/'settings.json',{'python':str(Path(a.python).absolute()),'cache':str(Path(a.cache).absolute()),'model':a.model,'ollama':a.ollama.rstrip('/'),'model_digest':local_model_digest(a.ollama.rstrip('/'),a.model)})
                 result=reconcile_shared(root)
             trigger(root)
+        elif a.action=='vectors':
+            with locked(root):
+                cfg=read(root/'settings.json',{})
+                if not cfg.get('python') or not cfg.get('cache'):raise ValueError('Configure the pinned knowledge runtime and embedding cache first')
+                backup(root,'before-vectors-change');write(root/'settings.json',{**cfg,'vectors_enabled':a.mode=='on'})
+            result=trigger(root)
         elif a.action=='namespace-compat':
             with locked(root):
                 if not (root/'settings.json').exists():raise ValueError('Configure the local knowledge runtime first')

@@ -299,3 +299,32 @@ unknown; streamed Ollama progress reports exact layer totals when available.
 Cloud-tagged models and Ollama model entries reporting a remote model/host are
 rejected before acquisition or extraction. This setup requires downloaded, locally
 executed weights; loopback access alone does not make cloud inference local.
+
+## Native SDK extraction with local vectors
+
+Native-only execution and local embeddings are independent. Keep Ollama disabled
+and use the provisioned, pinned ONNX embedding cache for semantic retrieval:
+
+```sh
+flow knowledge vectors on
+flow knowledge process
+flow knowledge status
+flow knowledge search 'failure recovery design' --mode vector --role sre
+```
+
+`vectors on` preserves existing runtime/cache/provider settings, records a backup
+and queues processing. It never downloads assets, starts Ollama or changes agent
+providers. Missing pinned assets fail without replacing the selected snapshot.
+Codex SDK enrichment supplies relationship suggestions; the `build-native`
+worker indexes authored content with the existing Basic Memory/FastEmbed pipeline
+and audits physical SQLite vectors. Generated relationship blocks stay out of
+search and embedding input. `vectors off` returns native knowledge to lexical
+indexing without changing provider policy.
+
+Until an audited vector snapshot is selected, explicit vector requests report
+that it is pending. Hybrid queries can still return the prior text snapshot and
+disclose that semantic retrieval is pending. The vector flag lives in durable
+knowledge settings, so native MCP children see the same choice even when their
+HOME is private. Native enrichment batches sources with relevant target context;
+each call retains the 180 KB input bound and exact-quote/ID validation. Large
+corpora no longer need to fit into one model request.

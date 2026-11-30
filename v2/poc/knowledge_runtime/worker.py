@@ -12,8 +12,8 @@ if lexical:
 else:
     import onnxruntime
     onnxruntime.disable_telemetry_events()
-if action in ('build','build-text'):
-    if not lexical:
+if action in ('build','build-text','build-native'):
+    if action=='build':
         from . import enrich
         enrich.run()
     (stage/'config').mkdir(exist_ok=True)
