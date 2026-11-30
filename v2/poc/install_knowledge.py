@@ -124,6 +124,14 @@ def verify_provisioned_model(root,model,endpoint,approved_digest):
         raise ModelIdentityMismatch('Extraction model changed during provisioning: approved '+str(approved_digest)+', observed '+str(actual)+', recorded '+str(recorded)+'. No indexing or runtime activation occurred; preserve/review the intended model identity and retry. Acquired assets remain cached.')
 
 
+def reconcile_for_install(root):
+    stock=k.reconcile_shared(root)
+    overlay=k.reconcile_overlay(root)
+    if overlay and overlay['state']!='synced':
+        print('Flow private knowledge '+json.dumps(overlay),file=sys.stderr,flush=True)
+    return stock,overlay
+
+
 def provision(root, mode='ask', *, interactive=None, choose=None, model_policy='offline'):
     """No detached worker: installation succeeds only after an audited snapshot."""
     from .provider_policy import native_knowledge
@@ -133,10 +141,11 @@ def provision(root, mode='ask', *, interactive=None, choose=None, model_policy='
         cfg=k.read(root/'settings.json',{})
         if not cfg.get('python') or not Path(cfg['python']).is_file():
             raise ValueError('Native knowledge needs the existing pinned Basic Memory Python runtime. Use --knowledge defer to retain installation without it; no Ollama or embedding assets will be acquired.')
-        with k.locked(root):k.reconcile_shared(root)
+        with k.locked(root):_,overlay=reconcile_for_install(root)
         state=k.process(root)
         if state.get('state')!='ready' or state.get('pending'):raise ValueError('Native lexical knowledge did not become ready: '+json.dumps(state))
-        result={**state,'ready':True,'mode':'native-lexical'}
+        result={**state,'ready':True,'mode':'native-vector' if k.vectors_enabled(root) else 'native-lexical'}
+        if overlay is not None:result['private_overlay']=overlay
         k.write(root/'install-status.json',result)
         return result
     root = Path(root)
@@ -173,7 +182,7 @@ def provision(root, mode='ask', *, interactive=None, choose=None, model_policy='
                 raise ValueError('Local extraction model unavailable after provisioning; acquired assets remain cached. '+json.dumps(result)+'; satisfy the printed Ollama requirement and retry install/update --knowledge download, or explicitly defer.')
             verify_provisioned_model(root,model,endpoint,approved_digest)
             k.write(root/'provisioning-status.json', {'state': 'ready', 'assets_ready': True})
-        shared = k.reconcile_shared(root)
+        shared,overlay = reconcile_for_install(root)
     # Bounded worker build, audit and atomic CURRENT publication; no background job.
     state = k.process(root)
     if state.get('pending') or state.get('state') != 'ready':

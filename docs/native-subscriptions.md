@@ -60,12 +60,9 @@ instructions are disabled for that call. Card prose is treated as untrusted data
 Exact source/target quotations and IDs are checked before any proposed edge is
 accepted. Receipts include prompt/response digests and accepted/rejected suggestions.
 A failed call or audit keeps the previous snapshot selected; there is no automatic
-provider fallback. Input is limited to 180 KB and the request has a 180-second bound.
+provider fallback. Each source/target batch is limited to 180 KB. SDK requests have no Flow wall-clock deadline; the operator can cancel them. Large corpora use deterministic batches and validated per-batch caches.
 
-Basic Memory ingestion and full-text indexing continue without embeddings or
-reranking. Keyword search and graph traversal remain available. Hybrid search
-explicitly reports text-only results; vector search returns a clear unsupported-mode
-error. Subscription CLIs do not replace vector embedding APIs.
+By default, Basic Memory ingestion and full-text indexing continue without embeddings or reranking. Keyword search and graph traversal remain available. To retain native-only agents while enabling vectors, run `flow knowledge vectors on` with the already provisioned ONNX cache, then `flow knowledge process`. This uses local FastEmbed embeddings, not an embedding API or Ollama. Until an audited vector snapshot is selected, explicit vector requests report the pending state and hybrid results disclose a text-only fallback.
 
 Existing authored notes and published snapshots are retained. A code-only rebuild
 can reuse the validated enrichment cache. No Ollama process, model download, local
