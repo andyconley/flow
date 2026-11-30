@@ -35,6 +35,17 @@ class NativeVectors(unittest.TestCase):
    result=enrich.enrich(stage,runner);self.assertEqual(len(calls),90);self.assertEqual(len(set(calls)),90);self.assertGreater(len(result['batches']),1)
    for name,text in originals.items():self.assertEqual(k.source((stage/'notes'/name).read_text()),text)
    self.assertEqual(enrich.enrich(stage,lambda *args:self.fail('cache miss'))['origin'],'validated-cache')
+ def test_single_source_drops_optional_targets_before_refusing_batch(self):
+  rows=[{'id':f'flow:entry/sre/card-{i}','role':'sre','title':str(i),'evidence':'shared recovery guidance '*1666} for i in range(5)]
+  batches=enrich.batches(rows)
+  self.assertEqual(sorted(r['id'] for sources,_,_ in batches for r in sources),[r['id'] for r in rows])
+  self.assertTrue(all(len(prompt.encode())<=180000 for _,_,prompt in batches))
+  singles=[(sources,scope,prompt) for sources,scope,prompt in batches if len(sources)==1]
+  self.assertTrue(singles)
+  for sources,scope,prompt in singles:
+   self.assertEqual(len(scope),4)
+   self.assertIn(sources[0],scope)
+   self.assertIn(sources[0]['evidence'],prompt)
  def test_single_oversize_card_is_rejected_without_truncating_evidence(self):
   row={'id':'flow:entry/sre/huge','role':'sre','title':'Huge','evidence':'x'*181000}
   with self.assertRaisesRegex(ValueError,'One native enrichment source'):enrich.batches([row])
