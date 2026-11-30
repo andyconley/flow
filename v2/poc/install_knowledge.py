@@ -141,10 +141,10 @@ def provision(root, mode='ask', *, interactive=None, choose=None, model_policy='
         cfg=k.read(root/'settings.json',{})
         if not cfg.get('python') or not Path(cfg['python']).is_file():
             raise ValueError('Native knowledge needs the existing pinned Basic Memory Python runtime. Use --knowledge defer to retain installation without it; no Ollama or embedding assets will be acquired.')
-        with k.locked(root):shared,overlay=reconcile_for_install(root)
+        with k.locked(root):_,overlay=reconcile_for_install(root)
         state=k.process(root)
         if state.get('state')!='ready' or state.get('pending'):raise ValueError('Native lexical knowledge did not become ready: '+json.dumps(state))
-        result={**state,'ready':True,'mode':'native-vector' if k.vectors_enabled(root) else 'native-lexical','shared':shared}
+        result={**state,'ready':True,'mode':'native-vector' if k.vectors_enabled(root) else 'native-lexical'}
         if overlay is not None:result['private_overlay']=overlay
         k.write(root/'install-status.json',result)
         return result
