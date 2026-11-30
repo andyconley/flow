@@ -328,3 +328,26 @@ knowledge settings, so native MCP children see the same choice even when their
 HOME is private. Native enrichment batches sources with relevant target context;
 each call retains the 180 KB input bound and exact-quote/ID validation. Large
 corpora no longer need to fit into one model request.
+
+## Private authored cards on managed updates
+
+Opt in once per machine using an already checked-out local corpus directory
+with the same manifest format. Flow never fetches a private Git remote, runs
+overlay scripts, or edits the checkout. Pull changes to that checkout using
+your usual Git workflow before running Flow update.
+
+```sh
+flow knowledge overlay /path/to/private-checkout/flow-knowledge
+flow update
+flow knowledge overlay off  # stop syncing without deleting cards
+```
+
+Managed updates, including updates of an already-selected version, verify the
+manifest, add missing cards, and index them in the usual gated knowledge build.
+Existing private cards stay outside the stock baseline. If a file differs from
+a local card, collides with a stock card, or duplicates a local card ID under
+a different filename, the overlay is skipped as a unit and reported in the
+update result. A missing or invalid private source is also reported and skipped.
+Sync never overwrites or deletes notes. Use the existing manual reconciliation
+workflow for changed cards. Check-only updates and explicitly deferred
+knowledge do not apply an overlay. Vector indexing remains a separate opt-in.
