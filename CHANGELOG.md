@@ -2,6 +2,24 @@
 
 All notable changes to flow are generated from Conventional Commits. Longer design context belongs in the documentation changed by the release.
 
+### Highlights
+
+- Managed updates can import an opted-in local private knowledge overlay without touching stock ownership or overwriting notes.
+- Native Flow agents can opt in to local vector and hybrid knowledge search without enabling Ollama.
+
+
+## [0.58.0](https://github.com/andyconley/flow/compare/v0.57.0...v0.58.0) (2026-11-30)
+
+### Features
+
+* **knowledge:** enable local vector retrieval for native agents ([66ad455](https://github.com/andyconley/flow/commit/66ad455ab9eb88d7dd62737463ee287a6524f0eb))
+* **knowledge:** sync opted-in private cards during Flow update ([1d23a9a](https://github.com/andyconley/flow/commit/1d23a9a6510516373acb152d58eff100683bccdd))
+
+### Bug Fixes
+
+* **knowledge:** preserve native installer result contract ([3fca81a](https://github.com/andyconley/flow/commit/3fca81a0cb985b719ee27739bcc0dc7fcd7dddb9))
+* **knowledge:** trim optional enrichment targets to fit the batch budget ([68018b1](https://github.com/andyconley/flow/commit/68018b11740ab9ee4ad5de982c28260e7b06d00e))
+
 ## [0.57.0](https://github.com/andyconley/flow/compare/v0.56.2...v0.57.0) (2026-11-28)
 
 ### Features
